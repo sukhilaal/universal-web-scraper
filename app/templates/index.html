@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal Scraper</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --border: #e2e8f0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 2rem;
+            background: var(--bg);
+            color: #1e293b;
+        }
+
+        h1 {
+            color: #0f172a;
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: var(--surface);
+            padding: 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            margin-bottom: 2rem;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        input[type="url"] {
+            flex: 1;
+            padding: 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 0.375rem;
+            font-size: 1rem;
+        }
+
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.375rem;
+            font-weight: 500;
+            cursor: pointer;
+            font-size: 1rem;
+        }
+
+        button:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+
+        button:hover:not(:disabled) {
+            background: #1d4ed8;
+        }
+
+        #status {
+            margin-top: 1rem;
+            font-weight: 500;
+            min-height: 1.5rem;
+        }
+
+        .error-msg {
+            color: #ef4444;
+        }
+
+        .success-msg {
+            color: #10b981;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .download-btn {
+            background: #10b981;
+        }
+
+        .section-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .section-item {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+
+        .section-header {
+            padding: 1rem;
+            background: #f1f5f9;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none;
+        }
+
+        .section-header:hover {
+            background: #e2e8f0;
+        }
+
+        .section-label {
+            font-weight: 600;
+        }
+
+        .section-type {
+            font-size: 0.875rem;
+            color: #64748b;
+            background: #e2e8f0;
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.25rem;
+            margin-left: 0.5rem;
+        }
+
+        .section-content {
+            padding: 1rem;
+            display: none;
+            border-top: 1px solid var(--border);
+        }
+
+        .section-item.open .section-content {
+            display: block;
+        }
+
+        pre {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 1rem;
+            border-radius: 0.375rem;
+            overflow-x: auto;
+            font-size: 0.875rem;
+            margin: 0;
+        }
+
+        .stats {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1rem;
+            font-size: 0.875rem;
+            color: #64748b;
+        }
+
+        .badge {
+            background: #e2e8f0;
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.25rem;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Universal Website Scraper</h1>
+
+    <div class="card">
+        <div class="input-group">
+            <input type="url" id="urlInput" placeholder="https://example.com" required>
+            <button id="scrapeBtn">Scrape URL</button>
+        </div>
+        <div id="status"></div>
+    </div>
+
+    <div id="resultContainer" style="display: none;">
+        <div class="results-header">
+            <h2>Results</h2>
+            <button id="downloadBtn" class="download-btn">Download JSON</button>
+        </div>
+
+        <div class="stats" id="statsBar"></div>
+        <div id="sectionList" class="section-list"></div>
+    </div>
+
+    <script>
+        const scrapeBtn = document.getElementById('scrapeBtn');
+        const urlInput = document.getElementById('urlInput');
+        const statusDiv = document.getElementById('status');
+        const resultContainer = document.getElementById('resultContainer');
+        const sectionList = document.getElementById('sectionList');
+        const statsBar = document.getElementById('statsBar');
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        let lastResult = null;
+
+        scrapeBtn.addEventListener('click', async () => {
+            const url = urlInput.value.trim();
+            if (!url) return;
+
+            // Reset
+            statusDiv.textContent = 'Scraping... This may take up to 30 seconds.';
+            statusDiv.className = '';
+            scrapeBtn.disabled = true;
+            resultContainer.style.display = 'none';
+            sectionList.innerHTML = '';
+            lastResult = null;
+
+            try {
+                const response = await fetch('/scrape', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Server error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                lastResult = data.result;
+
+                renderResults(lastResult);
+                statusDiv.textContent = 'Scraping completed!';
+                statusDiv.className = 'success-msg';
+                resultContainer.style.display = 'block';
+
+            } catch (error) {
+                statusDiv.textContent = 'Error: ' + error.message;
+                statusDiv.className = 'error-msg';
+            } finally {
+                scrapeBtn.disabled = false;
+            }
+        });
+
+        downloadBtn.addEventListener('click', () => {
+            if (!lastResult) return;
+            const blob = new Blob([JSON.stringify({ result: lastResult }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'scrape_result.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+
+        function renderResults(result) {
+            // Stats
+            statsBar.innerHTML = `
+                <span class="badge">Sections: ${result.sections.length}</span>
+                <span class="badge">Scrolls: ${result.interactions.scrolls}</span>
+                <span class="badge">Pages: ${result.interactions.pages.length}</span>
+                <span class="badge">Clicks: ${result.interactions.clicks.length}</span>
+            `;
+
+            // Sections
+            result.sections.forEach((section, index) => {
+                const el = document.createElement('div');
+                el.className = 'section-item';
+
+                // Show a brief content preview (first 100 chars)
+                const previewText = section.content.text ? section.content.text.substring(0, 80) + '...' : '[No Text]';
+
+                el.innerHTML = `
+                    <div class="section-header">
+                        <div>
+                            <span class="section-label">${escapeHtml(section.label)}</span>
+                            <span class="section-type">${section.type}</span>
+                        </div>
+                        <small>${section.id}</small>
+                    </div>
+                    <div class="section-content">
+                        <p><strong>Preview:</strong> ${escapeHtml(previewText)}</p>
+                        <details>
+                            <summary style="cursor:pointer; margin-bottom: 0.5rem; color: var(--primary);">View Full JSON</summary>
+                            <pre>${escapeHtml(JSON.stringify(section, null, 2))}</pre>
+                        </details>
+                        ${section.truncated ? '<p style="color:orange; font-size:0.8rem;">Note: Raw HTML truncated.</p>' : ''}
+                    </div>
+                `;
+
+                el.querySelector('.section-header').addEventListener('click', () => {
+                    el.classList.toggle('open');
+                });
+
+                sectionList.appendChild(el);
+            });
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return text
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+
+</html>
